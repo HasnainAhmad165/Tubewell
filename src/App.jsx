@@ -12,6 +12,33 @@ const emptyDuration = {
   to: "",
 };
 
+// --------------------------------------------------
+// DEFAULT FIXED PEOPLE
+// These are pre-added every time the app resets,
+// but can be freely deleted / edited like anyone else.
+// --------------------------------------------------
+const DEFAULT_PEOPLE_NAMES = [
+  "شریف درکھان",
+  "حق نواز عالم پوری",
+  "ملک غلام حیدر",
+  "غلام حیدر درکھان",
+  "رفیق بڈی",
+  "منیر",
+  "رفیق",
+  "مختیار موچی",
+  "مہر جاوید",
+  "ظفر حواری",
+];
+
+const createDefaultPeople = () =>
+  DEFAULT_PEOPLE_NAMES.map((name, index) => ({
+    id: Date.now() + index,
+    name,
+    units: 0,
+    type: "normal",
+    isDefault: true,
+  }));
+
 function App() {
   const [activePage, setActivePage] = useState("calculator");
   const [mobileMenu, setMobileMenu] = useState(false);
@@ -21,8 +48,10 @@ function App() {
   const [meterTo, setMeterTo] = useState("");
   const [totalBill, setTotalBill] = useState("");
 
-  // People
-  const [people, setPeople] = useState([]);
+  // People (pre-loaded with the default/fixed list)
+  const [people, setPeople] = useState(() =>
+    createDefaultPeople()
+  );
   const [person, setPerson] = useState(emptyPerson);
 
   // Duration calculator
@@ -78,13 +107,16 @@ function App() {
   const personPayable =
     pricePerUnit > 0 ? personUnits * pricePerUnit : 0;
 
+  // NOTE: payable is now always derived from pricePerUnit,
+  // so it automatically stays correct if the bill/meter
+  // readings change after people have already been added.
   const totalPeopleUnits = people.reduce(
     (sum, item) => sum + item.units,
     0
   );
 
   const totalPayable = people.reduce(
-    (sum, item) => sum + item.payable,
+    (sum, item) => sum + item.units * pricePerUnit,
     0
   );
 
@@ -116,21 +148,17 @@ function App() {
     }));
 
     const name = person.name.trim();
-    const units = Number(person.units);
 
     if (!name || !positiveNumber(person.units)) {
       return;
     }
 
-    if (pricePerUnit <= 0) {
-      return;
-    }
+    const units = Number(person.units);
 
     const newPerson = {
       id: Date.now(),
       name,
       units,
-      payable: units * pricePerUnit,
       type: "normal",
     };
 
@@ -145,13 +173,54 @@ function App() {
   };
 
   // --------------------------------------------------
-  // DELETE PERSON
+  // DELETE PERSON (works for default and added people)
   // --------------------------------------------------
 
   const removePerson = (id) => {
     setPeople((prev) =>
       prev.filter((item) => item.id !== id)
     );
+  };
+
+  // --------------------------------------------------
+  // EDIT UNITS DIRECTLY ON A PERSON CARD
+  // --------------------------------------------------
+
+  const updatePersonUnits = (id, value) => {
+    setPeople((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? {
+            ...item,
+            units: value === "" ? 0 : Number(value),
+            // once edited manually, it no longer
+            // represents a set of durations
+            type:
+              item.type === "duration"
+                ? "duration"
+                : "normal",
+          }
+          : item
+      )
+    );
+  };
+
+  // --------------------------------------------------
+  // ADD BACK ALL DEFAULT PEOPLE (if some were deleted)
+  // --------------------------------------------------
+
+  const restoreDefaultPeople = () => {
+    setPeople((prev) => {
+      const existingNames = new Set(
+        prev.map((item) => item.name)
+      );
+
+      const missing = createDefaultPeople().filter(
+        (item) => !existingNames.has(item.name)
+      );
+
+      return [...missing, ...prev];
+    });
   };
 
   // --------------------------------------------------
@@ -193,9 +262,9 @@ function App() {
       prev.map((duration, i) =>
         i === index
           ? {
-              ...duration,
-              [field]: value,
-            }
+            ...duration,
+            [field]: value,
+          }
           : duration
       )
     );
@@ -257,8 +326,6 @@ function App() {
 
     if (validDurations.length === 0) return;
 
-    if (pricePerUnit <= 0) return;
-
     const totalUnits = validDurations.reduce(
       (sum, duration) =>
         sum + getDurationUnits(duration),
@@ -271,7 +338,6 @@ function App() {
       id: Date.now(),
       name,
       units: totalUnits,
-      payable: totalUnits * pricePerUnit,
       type: "duration",
       durations: validDurations,
     };
@@ -298,7 +364,9 @@ function App() {
     setMeterFrom("");
     setMeterTo("");
     setTotalBill("");
-    setPeople([]);
+
+    // Reset brings back the fixed default people list
+    setPeople(createDefaultPeople());
     setPerson(emptyPerson);
 
     setDurationName("");
@@ -397,9 +465,8 @@ function App() {
           </button>
 
           <nav
-            className={`nav-links ${
-              mobileMenu ? "open" : ""
-            }`}
+            className={`nav-links ${mobileMenu ? "open" : ""
+              }`}
           >
             <button
               className={
@@ -665,7 +732,6 @@ function App() {
                 <button
                   className="primary-button"
                   onClick={addPerson}
-                  disabled={pricePerUnit <= 0}
                 >
                   + Add Person
                 </button>
@@ -686,6 +752,13 @@ function App() {
                     added
                   </p>
                 </div>
+
+                <button
+                  className="secondary-button"
+                  onClick={restoreDefaultPeople}
+                >
+                  ↺ Restore Defaults
+                </button>
               </div>
 
               {people.length === 0 ? (
@@ -702,51 +775,68 @@ function App() {
                 </div>
               ) : (
                 <div className="people-list">
-                  {people.map((item, index) => (
-                    <div
-                      className="person-card"
-                      key={item.id}
-                    >
-                      <div className="person-number">
-                        {index + 1}
-                      </div>
+                  {people.map((item, index) => {
+                    const payable =
+                      item.units * pricePerUnit;
 
-                      <div className="person-info">
-                        <h3>{item.name}</h3>
-
-                        <span>
-                          {item.type === "duration"
-                            ? "Multiple durations"
-                            : "Direct entry"}
-                        </span>
-                      </div>
-
-                      <div className="person-stat">
-                        <span>Consumption</span>
-                        <strong>
-                          {item.units.toLocaleString()} Units
-                        </strong>
-                      </div>
-
-                      <div className="person-payable">
-                        <span>Payable</span>
-                        <strong>
-                          Rs.{" "}
-                          {item.payable.toFixed(2)}
-                        </strong>
-                      </div>
-
-                      <button
-                        className="delete-button"
-                        onClick={() =>
-                          removePerson(item.id)
-                        }
-                        aria-label={`Remove ${item.name}`}
+                    return (
+                      <div
+                        className="person-card"
+                        key={item.id}
                       >
-                        ×
-                      </button>
-                    </div>
-                  ))}
+                        <div className="person-number">
+                          {index + 1}
+                        </div>
+
+                        <div className="person-info">
+                          <h3>{item.name}</h3>
+
+                          <span>
+                            {item.type === "duration"
+                              ? "Multiple durations"
+                              : item.isDefault
+                                ? "Default person"
+                                : "Direct entry"}
+                          </span>
+                        </div>
+
+                        <div className="person-stat">
+                          <span>Consumption</span>
+
+                          <input
+                            type="number"
+                            placeholder="50"
+                            className="person-units-input"
+                            value={item.units === 0 ? "" : item.units}
+                            onChange={(e) =>
+                              updatePersonUnits(
+                                item.id,
+                                e.target.value
+                              )
+                            }
+                            onWheel={preventWheelChange}
+                          />
+                        </div>
+
+                        <div className="person-payable">
+                          <span>Payable</span>
+                          <strong>
+                            Rs. {payable.toFixed(2)}
+                          </strong>
+                        </div>
+
+                        <button
+                          className="delete-button"
+                          onClick={() =>
+                            removePerson(item.id)
+                          }
+                          aria-label={`Remove ${item.name}`}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </section>
@@ -871,7 +961,7 @@ function App() {
                       hasFrom &&
                       hasTo &&
                       Number(duration.to) <
-                        Number(duration.from);
+                      Number(duration.from);
 
                     return (
                       <div
@@ -906,7 +996,7 @@ function App() {
 
                           {hasFrom &&
                             Number(duration.from) <
-                              0 && (
+                            0 && (
                               <span className="error">
                                 Reading cannot be
                                 negative.
@@ -1009,8 +1099,7 @@ function App() {
                 onClick={addDurationPerson}
                 disabled={
                   !durationName.trim() ||
-                  durationTotalUnits <= 0 ||
-                  pricePerUnit <= 0
+                  durationTotalUnits <= 0
                 }
               >
                 + Add to People
@@ -1081,7 +1170,7 @@ function App() {
                   {item.units.toLocaleString()}
                 </td>
                 <td>
-                  Rs. {item.payable.toFixed(2)}
+                  Rs. {(item.units * pricePerUnit).toFixed(2)}
                 </td>
               </tr>
             ))}
