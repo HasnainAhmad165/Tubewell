@@ -805,7 +805,7 @@ function App() {
 
                           <input
                             type="number"
-                            placeholder="50"
+                            placeholder="20"
                             className="person-units-input"
                             value={item.units === 0 ? "" : item.units}
                             onChange={(e) =>
