@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import html2canvas from "html2canvas";
+import { formatRs, roundUpToTen, toWholeRupees } from "./money";
 import "./App.css";
 
 const emptyPerson = {
@@ -99,13 +100,25 @@ function App() {
   }, [totalMeterUnits, totalBill]);
 
   // --------------------------------------------------
+  // PAYABLE AMOUNT (used by every screen and the receipt)
+  // --------------------------------------------------
+
+  // Multiplies before dividing, so the exact rate is used and
+  // only the final amount is rounded.
+  const getPayable = (units) =>
+    totalMeterUnits > 0 && pricePerUnit > 0
+      ? roundUpToTen(
+        (units * Number(totalBill)) / totalMeterUnits
+      )
+      : 0;
+
+  // --------------------------------------------------
   // NORMAL PERSON
   // --------------------------------------------------
 
   const personUnits = Number(person.units) || 0;
 
-  const personPayable =
-    pricePerUnit > 0 ? personUnits * pricePerUnit : 0;
+  const personPayable = getPayable(personUnits);
 
   // NOTE: payable is now always derived from pricePerUnit,
   // so it automatically stays correct if the bill/meter
@@ -116,7 +129,7 @@ function App() {
   );
 
   const totalPayable = people.reduce(
-    (sum, item) => sum + item.units * pricePerUnit,
+    (sum, item) => sum + getPayable(item.units),
     0
   );
 
@@ -252,10 +265,7 @@ function App() {
     0
   );
 
-  const durationPayable =
-    pricePerUnit > 0
-      ? durationTotalUnits * pricePerUnit
-      : 0;
+  const durationPayable = getPayable(durationTotalUnits);
 
   const updateDuration = (index, field, value) => {
     setDurations((prev) =>
@@ -597,12 +607,21 @@ function App() {
                   <input
                     type="number"
                     min="0"
+                    step="1"
                     value={totalBill}
                     onChange={(e) => {
                       setTotalBill(e.target.value);
                       markTouched("totalBill");
                     }}
                     onWheel={preventWheelChange}
+                    onBlur={() => {
+                      // whole rupees only: decimals round up
+                      if (totalBill !== "") {
+                        setTotalBill(
+                          String(toWholeRupees(Number(totalBill)))
+                        );
+                      }
+                    }}
                     placeholder="5000"
                   />
 
@@ -634,7 +653,7 @@ function App() {
                 <div>
                   <span>Price Per Unit</span>
                   <strong>
-                    Rs. {pricePerUnit.toFixed(2)}
+                    {formatRs(toWholeRupees(pricePerUnit))}
                   </strong>
                 </div>
               </div>
@@ -725,7 +744,7 @@ function App() {
                   <span>Payable</span>
 
                   <strong>
-                    Rs. {personPayable.toFixed(2)}
+                    {formatRs(personPayable)}
                   </strong>
                 </div>
 
@@ -777,7 +796,7 @@ function App() {
                 <div className="people-list">
                   {people.map((item, index) => {
                     const payable =
-                      item.units * pricePerUnit;
+                      getPayable(item.units);
 
                     return (
                       <div
@@ -821,7 +840,7 @@ function App() {
                         <div className="person-payable">
                           <span>Payable</span>
                           <strong>
-                            Rs. {payable.toFixed(2)}
+                            {formatRs(payable)}
                           </strong>
                         </div>
 
@@ -853,7 +872,7 @@ function App() {
               <div>
                 <span>Total Payable</span>
                 <strong>
-                  Rs. {totalPayable.toFixed(2)}
+                  {formatRs(totalPayable)}
                 </strong>
               </div>
 
@@ -1082,7 +1101,7 @@ function App() {
                 <span>Price Per Unit</span>
 
                 <strong>
-                  Rs. {pricePerUnit.toFixed(2)}
+                  {formatRs(toWholeRupees(pricePerUnit))}
                 </strong>
               </div>
 
@@ -1090,7 +1109,7 @@ function App() {
                 <span>Total Payable</span>
 
                 <strong>
-                  Rs. {durationPayable.toFixed(2)}
+                  {formatRs(durationPayable)}
                 </strong>
               </div>
 
@@ -1139,14 +1158,14 @@ function App() {
           <div>
             <span>Total Bill</span>
             <strong>
-              Rs. {Number(totalBill || 0).toFixed(2)}
+              {formatRs(roundUpToTen(Number(totalBill || 0)))}
             </strong>
           </div>
 
           <div>
             <span>Price / Unit</span>
             <strong>
-              Rs. {pricePerUnit.toFixed(2)}
+              {formatRs(toWholeRupees(pricePerUnit))}
             </strong>
           </div>
         </div>
@@ -1170,7 +1189,7 @@ function App() {
                   {item.units.toLocaleString()}
                 </td>
                 <td>
-                  Rs. {(item.units * pricePerUnit).toFixed(2)}
+                  {formatRs(getPayable(item.units))}
                 </td>
               </tr>
             ))}
@@ -1188,7 +1207,7 @@ function App() {
           <div>
             <span>Total Payable</span>
             <strong>
-              Rs. {totalPayable.toFixed(2)}
+              {formatRs(totalPayable)}
             </strong>
           </div>
         </div>
