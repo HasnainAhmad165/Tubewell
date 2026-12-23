@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import html2canvas from "html2canvas";
 import { formatRs, roundUpToTen, toWholeRupees } from "./money";
+import History from "./History";
+import { currentMonth, monthLabel, saveBill } from "./billHistory";
 import "./App.css";
 
 const emptyPerson = {
@@ -48,6 +50,8 @@ function App() {
   const [meterFrom, setMeterFrom] = useState("");
   const [meterTo, setMeterTo] = useState("");
   const [totalBill, setTotalBill] = useState("");
+
+  const [billMonth, setBillMonth] = useState(currentMonth);
 
   // People (pre-loaded with the default/fixed list)
   const [people, setPeople] = useState(() =>
@@ -383,6 +387,7 @@ function App() {
     setDurations([{ ...emptyDuration }]);
 
     setTouched({});
+    setBillMonth(currentMonth());
   };
 
   // --------------------------------------------------
@@ -393,6 +398,32 @@ function App() {
     if (people.length === 0) {
       alert("Please add at least one person first.");
       return;
+    }
+
+    if (totalMeterUnits <= 0 || totalBill === "" || pricePerUnit <= 0) {
+      alert("Please enter the meter readings and total bill first.");
+      return;
+    }
+
+    try {
+      saveBill({
+        id: Date.now(),
+        month: billMonth || currentMonth(),
+        savedAt: new Date().toISOString(),
+        meterFrom: Number(meterFrom),
+        meterTo: Number(meterTo),
+        meterUnits: totalMeterUnits,
+        totalBill: roundUpToTen(Number(totalBill)),
+        totalPayable,
+        people: people.map((item) => ({
+          name: item.name,
+          units: item.units,
+          payable: getPayable(item.units),
+        })),
+      });
+    } catch (error) {
+      console.error(error);
+      alert("Could not save to history. The receipt will still download.");
     }
 
     const receipt = document.getElementById(
@@ -498,6 +529,17 @@ function App() {
               onClick={() => navigate("duration")}
             >
               Duration Calculator
+            </button>
+
+            <button
+              className={
+                activePage === "history"
+                  ? "nav-link active"
+                  : "nav-link"
+              }
+              onClick={() => navigate("history")}
+            >
+              History
             </button>
           </nav>
         </div>
@@ -640,6 +682,15 @@ function App() {
                       </span>
                     )}
                 </div>
+              </div>
+
+              <div className="field duration-name" style={{ marginTop: 18 }}>
+                <label>Bill Month</label>
+                <input
+                  type="month"
+                  value={billMonth}
+                  onChange={(e) => setBillMonth(e.target.value)}
+                />
               </div>
 
               <div className="bill-summary">
@@ -882,7 +933,7 @@ function App() {
                   onClick={downloadReceipt}
                   disabled={people.length === 0}
                 >
-                  ↓ Download Complete Receipt
+                  ↓ Save &amp; Download Receipt
                 </button>
 
                 <button
@@ -1126,6 +1177,8 @@ function App() {
             </section>
           </>
         )}
+
+        {activePage === "history" && <History />}
       </main>
 
       {/* --------------------------------------------------
@@ -1143,6 +1196,8 @@ function App() {
           </div>
 
           <div className="receipt-date">
+            {monthLabel(billMonth || currentMonth())}
+            {" · "}
             {new Date().toLocaleDateString()}
           </div>
         </div>
@@ -1220,4 +1275,4 @@ function App() {
   );
 }
 
-export default App;
+export default App;
